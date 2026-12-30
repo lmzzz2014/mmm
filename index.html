@@ -12,8 +12,9 @@
 <div class="top"><div><h1>MEGA Storage Manager</h1><p style="margin:4px 0">Manage account space and plan file moves.</p></div><span class="tag">20 GB per account · k = 30 GB</span></div>
 <div class="stats" id="stats"></div>
 <div class="tabs">
-<button class="active" data-tab="overview">Overview</button><button data-tab="files">Files</button><button data-tab="add">Add / Import</button><button data-tab="recommend">New file</button><button data-tab="batch">Batch planner</button><button data-tab="backup">Backup</button>
+<button class="active" data-tab="overview">Overview</button><button data-tab="converter">Table converter</button><button data-tab="files">Files</button><button data-tab="add">Add / Import</button><button data-tab="recommend">New file</button><button data-tab="batch">Batch planner</button><button data-tab="backup">Backup</button>
 </div>
+<section id="converter" class="hidden"><h2>Table converter</h2><p>Paste one record per line: account, size, then Show - Production - Date - Master - Format - {recording-ID}.</p><textarea id="convertInput" rows="7" placeholder="12 4.5GB Chess - Moscow - 2020-10-11 - Unknown - Video - {e-1117143}"></textarea><div class="actions"><button id="convertBtn">Convert</button><button class="secondary" id="copyConvertedBtn" disabled>Copy table rows</button><button class="secondary" id="importConvertedBtn" disabled>Import to website</button></div><div id="convertMsg"></div><textarea id="convertOutput" rows="7" readonly placeholder="Account&#9;Title&#9;Date&#9;Size&#9;Recording ID"></textarea></section>
 <section id="overview"><h2>Account overview</h2><p class="muted">Accounts 0–100 are ready. You can add more whenever you create another MEGA account.</p><div class="actions"><button class="secondary" onclick="addAccount()">＋ Add account</button></div><div id="accounts"></div></section>
 <section id="files" class="hidden"><h2>All files</h2><input id="search" placeholder="Search account, date or title"><div class="tablewrap"><table><thead><tr><th>Account</th><th>Date</th><th>Title</th><th>Size</th><th></th></tr></thead><tbody id="fileRows"></tbody></table></div></section>
 <section id="add" class="hidden"><h2>Add a file</h2><div class="form"><div><label>Account</label><input id="account" placeholder="e.g. 12"></div><div><label>Date</label><input id="date" placeholder="2026-12"></div><div><label>Title</label><input id="title" placeholder="Recording name"></div><div><label>Size</label><input id="size" placeholder="4.5GB or 500MB"></div><button id="addBtn">Add file</button></div><hr style="border:0;border-top:1px solid #eee;margin:22px 0"><h3>Bulk import</h3><p>Paste records in repeating groups of four lines: account, date, title, size. A plus sign in the size is supported.</p><textarea id="bulk" rows="9" placeholder="0&#10;2024-07&#10;Romeo and Juliet&#10;9.05 GB&#10;0&#10;2025-02&#10;Stephen Sondheim’s Old Friends&#10;9.48 GB"></textarea><div class="actions"><button id="importBtn">Import records</button></div><div id="importMsg"></div></section>
@@ -22,7 +23,7 @@
 <section id="backup" class="hidden"><h2>Backup and restore</h2><p>Data is saved in this browser only. Export a backup regularly, especially before changing devices or clearing browser data.</p><div class="actions"><button id="exportBtn">Export JSON backup</button><label class="secondary" style="display:inline-block;padding:10px 14px;border-radius:8px;cursor:pointer;background:#eceef1;color:#222">Import backup<input type="file" id="backupFile" accept=".json,application/json" style="display:none"></label><button class="danger" id="clearBtn">Delete all data</button></div><div id="backupMsg"></div></section>
 <script src="./data.js"></script>
 <script>
-const KEY='mega-storage-manager-v1';const ACCOUNT_KEY='mega-storage-accounts-v1';let files=load();let accounts=loadAccounts();
+const KEY='mega-storage-manager-v1';const ACCOUNT_KEY='mega-storage-accounts-v1';let files=load();let accounts=loadAccounts();let convertedRecords=[];
 function loadAccounts(){try{const saved=localStorage.getItem(ACCOUNT_KEY);if(saved!==null)return JSON.parse(saved);const initial=Array.from({length:101},(_,i)=>String(i));initial.push('k');localStorage.setItem(ACCOUNT_KEY,JSON.stringify(initial));return initial}catch{return Array.from({length:101},(_,i)=>String(i)).concat('k')}}
 function saveAccounts(){localStorage.setItem(ACCOUNT_KEY,JSON.stringify(accounts))}
 function addAccount(){const id=prompt('New account number (for example 101):');if(id===null)return;const a=id.trim();if(!a||a==='k'||accounts.includes(a)){alert('That account already exists or the number is invalid.');return}accounts.push(a);accounts.sort((x,y)=>x==='k'?1:y==='k'?-1:(Number(x)-Number(y))||x.localeCompare(y));saveAccounts();render();alert('Account '+a+' added. It is ready for new files.')}
@@ -37,7 +38,7 @@ document.getElementById('accounts').innerHTML=ids.map(id=>{let cap=id==='k'?30:2
 function renderRows(){let q=(document.getElementById('search')?.value||'').toLowerCase();document.getElementById('fileRows').innerHTML=files.map((f,i)=>({...f,i})).filter(f=>(f.account+' '+f.date+' '+f.title).toLowerCase().includes(q)).map(f=>'<tr><td>'+esc(f.account)+'</td><td>'+esc(f.date)+'</td><td>'+esc(f.title)+'</td><td>'+esc(f.size)+' <span class="muted">('+fmt(sizeGB(f.size))+')</span></td><td><button class="small secondary" onclick="editFile('+f.i+')">Edit</button> <button class="small danger" onclick="deleteFile('+f.i+')">Delete</button></td></tr>').join('')}
 function editFile(i){let f=files[i],a=prompt('Account',f.account);if(a===null)return;let d=prompt('Date',f.date);if(d===null)return;let title=prompt('Title',f.title);if(title===null)return;let s=prompt('Size',f.size);if(s===null)return;files[i]={account:a.trim(),date:d,title,size:s};save()}
 function deleteFile(i){if(confirm('Delete this file record?')){files.splice(i,1);save()}}
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['overview','files','add','recommend','batch','backup'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!==b.dataset.tab));if(b.dataset.tab==='files')renderRows()});
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['overview','converter','files','add','recommend','batch','backup'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!==b.dataset.tab));if(b.dataset.tab==='files')renderRows()});
 document.getElementById('search').oninput=renderRows;
 document.getElementById('addBtn').onclick=()=>{let account=document.getElementById('account').value.trim(),date=document.getElementById('date').value.trim(),title=document.getElementById('title').value.trim(),size=document.getElementById('size').value.trim();if(!account||!title||!size||!Number.isFinite(sizeGB(size))||sizeGB(size)<=0)return alert('Please enter account, title and a valid size.');files.push({account,date,title,size});save();['account','date','title','size'].forEach(id=>document.getElementById(id).value='');alert('File added.')};
 document.getElementById('importBtn').onclick=()=>{let lines=document.getElementById('bulk').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);if(lines.length%4!==0)return document.getElementById('importMsg').textContent='Could not import: expected groups of four non-empty lines.';let incoming=[];for(let i=0;i<lines.length;i+=4){let [account,date,title,size]=lines.slice(i,i+4);if(!Number.isFinite(sizeGB(size))||sizeGB(size)<=0)return document.getElementById('importMsg').textContent='Invalid size near: '+size;incoming.push({account,date,title,size})}files.push(...incoming);save();document.getElementById('bulk').value='';document.getElementById('importMsg').textContent='Imported '+incoming.length+' records.'};
@@ -95,6 +96,26 @@ document.getElementById('applyBatchBtn').onclick=()=>{
  files.push(...drafts);save();document.getElementById('batchSizes').value='';document.getElementById('batchResult').innerHTML='<div class="result">Added '+drafts.length+' files to your records.</div>';batchPlan=[];document.getElementById('applyBatchBtn').disabled=true;
 };
 
+function convertRecords(){
+ const lines=document.getElementById('convertInput').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),out=document.getElementById('convertMsg');
+ convertedRecords=[];
+ for(const line of lines){
+  const m=line.match(/^\(?([^\s)]+)\)?\s+([\d.]+(?:\s*(?:GB|MB))?(?:\s*\+\s*[\d.]+\s*(?:GB|MB)?)*)\s+(.+)$/i);
+  if(!m){convertedRecords=[];out.textContent='Could not parse: '+line;return}
+  const parts=m[3].split(/\s+-\s+/);
+  if(parts.length<5){convertedRecords=[];out.textContent='Missing recording details: '+line;return}
+  const id=(parts.slice(5).join(' - ').match(/\{([^}]+)\}/)||[])[1]||'';
+  const f={account:m[1],size:m[2],title:parts[0],production:parts[1],date:parts[2],master:parts[3],format:parts[4],recordingId:id};
+  if(!f.title||!f.date||sizeGB(f.size)<=0){convertedRecords=[];out.textContent='Invalid record: '+line;return}
+  convertedRecords.push(f);
+ }
+ document.getElementById('convertOutput').value=convertedRecords.map(f=>[f.account,f.title,f.date,f.size,f.recordingId].join('\t')).join('\n');
+ out.textContent='Converted '+convertedRecords.length+' record(s).';
+ document.getElementById('copyConvertedBtn').disabled=!convertedRecords.length;document.getElementById('importConvertedBtn').disabled=!convertedRecords.length;
+}
+document.getElementById('convertBtn').onclick=convertRecords;
+document.getElementById('copyConvertedBtn').onclick=()=>navigator.clipboard.writeText(document.getElementById('convertOutput').value).then(()=>document.getElementById('convertMsg').textContent='Copied.').catch(()=>alert('Clipboard access was blocked. Select and copy the output manually.'));
+document.getElementById('importConvertedBtn').onclick=()=>{if(!convertedRecords.length)return;files.push(...convertedRecords);save();document.getElementById('convertMsg').textContent='Imported '+convertedRecords.length+' record(s).';document.getElementById('convertInput').value='';document.getElementById('convertOutput').value='';convertedRecords=[];document.getElementById('copyConvertedBtn').disabled=true;document.getElementById('importConvertedBtn').disabled=true};
 render();
 </script>
 </body></html>
