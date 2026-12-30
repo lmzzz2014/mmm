@@ -56,13 +56,15 @@ function planBatch(){
  const totalFree=bins.reduce((s,b)=>s+b.free,0),totalNeed=items.reduce((s,x)=>s+x.size,0);
  if(totalNeed>totalFree+1e-8){out.innerHTML='<div class="notice">Not enough free space across current accounts. Need '+fmt(totalNeed)+', available '+fmt(totalFree)+'.</div>';return}
  items.sort((a,b)=>b.size-a.size);
- let best=null,bestCount=Infinity,bestWaste=Infinity;
+ let best=null,bestCount=Infinity,bestWaste=Infinity,nodes=0;
  const used=Array(bins.length).fill(0),chosen=Array(items.length).fill(-1);
  function search(pos,count){
-  if(count>bestCount)return;
+  if(++nodes>50000||count>bestCount)return;
   if(pos===items.length){let waste=0;for(let j=0;j<bins.length;j++)if(used[j]>0)waste+=bins[j].free-used[j];if(count<bestCount||(count===bestCount&&waste<bestWaste)){bestCount=count;bestWaste=waste;best=chosen.slice()}return}
-  const item=items[pos],seen=new Set();
-  for(let j=0;j<bins.length;j++){const remain=bins[j].free-used[j];if(remain+1e-8<item.size||seen.has(remain.toFixed(6)))continue;seen.add(remain.toFixed(6));const fresh=used[j]===0;used[j]+=item.size;chosen[pos]=j;search(pos+1,count+(fresh?1:0));used[j]-=item.size}
+  const item=items[pos],candidates=[],seen=new Set();
+  for(let j=0;j<bins.length;j++){const remain=bins[j].free-used[j],key=remain.toFixed(6);if(remain+1e-8>=item.size&&!seen.has(key)){seen.add(key);candidates.push(j)}}
+  candidates.sort((a,b)=>(bins[a].free-used[a]-item.size)-(bins[b].free-used[b]-item.size));
+  for(const j of candidates){const fresh=used[j]===0;used[j]+=item.size;chosen[pos]=j;search(pos+1,count+(fresh?1:0));used[j]-=item.size;if(nodes>50000)break}
  }
  search(0,0);
  if(!best){out.innerHTML='<div class="notice">Could not find a complete allocation in the current accounts.</div>';return}
