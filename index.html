@@ -12,12 +12,13 @@
 <div class="top"><div><h1>MEGA Storage Manager</h1><p style="margin:4px 0">Manage account space and plan file moves.</p></div><span class="tag">20 GB per account · k = 30 GB</span></div>
 <div class="stats" id="stats"></div>
 <div class="tabs">
-<button class="active" data-tab="overview">Overview</button><button data-tab="files">Files</button><button data-tab="add">Add / Import</button><button data-tab="recommend">New file</button><button data-tab="backup">Backup</button>
+<button class="active" data-tab="overview">Overview</button><button data-tab="files">Files</button><button data-tab="add">Add / Import</button><button data-tab="recommend">New file</button><button data-tab="batch">Batch planner</button><button data-tab="backup">Backup</button>
 </div>
 <section id="overview"><h2>Account overview</h2><div id="accounts"></div></section>
 <section id="files" class="hidden"><h2>All files</h2><input id="search" placeholder="Search account, date or title"><div class="tablewrap"><table><thead><tr><th>Account</th><th>Date</th><th>Title</th><th>Size</th><th></th></tr></thead><tbody id="fileRows"></tbody></table></div></section>
 <section id="add" class="hidden"><h2>Add a file</h2><div class="form"><div><label>Account</label><input id="account" placeholder="e.g. 12"></div><div><label>Date</label><input id="date" placeholder="2026-12"></div><div><label>Title</label><input id="title" placeholder="Recording name"></div><div><label>Size</label><input id="size" placeholder="4.5GB or 500MB"></div><button id="addBtn">Add file</button></div><hr style="border:0;border-top:1px solid #eee;margin:22px 0"><h3>Bulk import</h3><p>Paste records in repeating groups of four lines: account, date, title, size. A plus sign in the size is supported.</p><textarea id="bulk" rows="9" placeholder="0&#10;2024-07&#10;Romeo and Juliet&#10;9.05 GB&#10;0&#10;2025-02&#10;Stephen Sondheim’s Old Friends&#10;9.48 GB"></textarea><div class="actions"><button id="importBtn">Import records</button></div><div id="importMsg"></div></section>
 <section id="recommend" class="hidden"><h2>Find the best account for a new file</h2><div class="form"><div><label>File size</label><input id="newSize" placeholder="e.g. 8.5GB"></div><button id="recommendBtn">Find best account</button></div><div id="recommendResult"></div><p class="muted">Account k is excluded from new-file recommendations.</p></section>
+<section id="batch" class="hidden"><h2>Batch allocation planner</h2><p>Enter one file size per line. The planner considers the whole batch together and does not move existing files.</p><textarea id="batchSizes" rows="7" placeholder="6.33&#10;8.36&#10;184MB&#10;7.71&#10;12.2"></textarea><div class="actions"><button id="planBatchBtn">Plan allocation</button><button class="secondary" id="applyBatchBtn" disabled>Apply this plan</button></div><div id="batchResult"></div><p class="muted">Account k is excluded. Sizes without a unit are treated as GB. Planning does not change your saved records.</p></section>
 <section id="backup" class="hidden"><h2>Backup and restore</h2><p>Data is saved in this browser only. Export a backup regularly, especially before changing devices or clearing browser data.</p><div class="actions"><button id="exportBtn">Export JSON backup</button><label class="secondary" style="display:inline-block;padding:10px 14px;border-radius:8px;cursor:pointer;background:#eceef1;color:#222">Import backup<input type="file" id="backupFile" accept=".json,application/json" style="display:none"></label><button class="danger" id="clearBtn">Delete all data</button></div><div id="backupMsg"></div></section>
 <script src="./data.js"></script>
 <script>
@@ -33,7 +34,7 @@ document.getElementById('accounts').innerHTML=ids.map(id=>{let cap=id==='k'?30:2
 function renderRows(){let q=(document.getElementById('search')?.value||'').toLowerCase();document.getElementById('fileRows').innerHTML=files.map((f,i)=>({...f,i})).filter(f=>(f.account+' '+f.date+' '+f.title).toLowerCase().includes(q)).map(f=>'<tr><td>'+esc(f.account)+'</td><td>'+esc(f.date)+'</td><td>'+esc(f.title)+'</td><td>'+esc(f.size)+' <span class="muted">('+fmt(sizeGB(f.size))+')</span></td><td><button class="small secondary" onclick="editFile('+f.i+')">Edit</button> <button class="small danger" onclick="deleteFile('+f.i+')">Delete</button></td></tr>').join('')}
 function editFile(i){let f=files[i],a=prompt('Account',f.account);if(a===null)return;let d=prompt('Date',f.date);if(d===null)return;let title=prompt('Title',f.title);if(title===null)return;let s=prompt('Size',f.size);if(s===null)return;files[i]={account:a.trim(),date:d,title,size:s};save()}
 function deleteFile(i){if(confirm('Delete this file record?')){files.splice(i,1);save()}}
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['overview','files','add','recommend','backup'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!==b.dataset.tab));if(b.dataset.tab==='files')renderRows()});
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['overview','files','add','recommend','batch','backup'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!==b.dataset.tab));if(b.dataset.tab==='files')renderRows()});
 document.getElementById('search').oninput=renderRows;
 document.getElementById('addBtn').onclick=()=>{let account=document.getElementById('account').value.trim(),date=document.getElementById('date').value.trim(),title=document.getElementById('title').value.trim(),size=document.getElementById('size').value.trim();if(!account||!title||!size||!Number.isFinite(sizeGB(size))||sizeGB(size)<=0)return alert('Please enter account, title and a valid size.');files.push({account,date,title,size});save();['account','date','title','size'].forEach(id=>document.getElementById(id).value='');alert('File added.')};
 document.getElementById('importBtn').onclick=()=>{let lines=document.getElementById('bulk').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);if(lines.length%4!==0)return document.getElementById('importMsg').textContent='Could not import: expected groups of four non-empty lines.';let incoming=[];for(let i=0;i<lines.length;i+=4){let [account,date,title,size]=lines.slice(i,i+4);if(!Number.isFinite(sizeGB(size))||sizeGB(size)<=0)return document.getElementById('importMsg').textContent='Invalid size near: '+size;incoming.push({account,date,title,size})}files.push(...incoming);save();document.getElementById('bulk').value='';document.getElementById('importMsg').textContent='Imported '+incoming.length+' records.'};
@@ -41,6 +42,44 @@ document.getElementById('recommendBtn').onclick=()=>{let raw=document.getElement
 document.getElementById('exportBtn').onclick=()=>{let blob=new Blob([JSON.stringify(files,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='mega-storage-backup.json';a.click();URL.revokeObjectURL(url)};
 document.getElementById('backupFile').onchange=async e=>{try{let data=JSON.parse(await e.target.files[0].text());if(!Array.isArray(data)||!data.every(f=>f.account!==undefined&&f.size))throw Error();if(confirm('Replace current data with '+data.length+' records?')){files=data;save();document.getElementById('backupMsg').textContent='Backup restored.'}}catch{document.getElementById('backupMsg').textContent='Invalid backup file.'}};
 document.getElementById('clearBtn').onclick=()=>{if(confirm('Delete all records from this browser?')){files=[];save()}};
+
+let batchPlan=[];
+function planBatch(){
+ const lines=document.getElementById('batchSizes').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const out=document.getElementById('batchResult');
+ batchPlan=[];document.getElementById('applyBatchBtn').disabled=true;
+ if(!lines.length){out.innerHTML='<div class="notice">Enter at least one file size.</div>';return}
+ const items=lines.map(raw=>({raw,size:sizeGB(raw)}));
+ if(items.some(x=>!Number.isFinite(x.size)||x.size<=0)){out.innerHTML='<div class="notice">Please check the file sizes. Each line must contain a valid size greater than zero.</div>';return}
+ if(items.some(x=>x.size>20)){out.innerHTML='<div class="notice">At least one file is larger than 20 GB and cannot fit in a standard account.</div>';return}
+ const t=totals(),bins=Object.keys(t).filter(a=>a!=='k').map(a=>({account:a,free:20-t[a]})).filter(b=>b.free>0).sort((a,b)=>b.free-a.free);
+ const totalFree=bins.reduce((s,b)=>s+b.free,0),totalNeed=items.reduce((s,x)=>s+x.size,0);
+ if(totalNeed>totalFree+1e-8){out.innerHTML='<div class="notice">Not enough free space across current accounts. Need '+fmt(totalNeed)+', available '+fmt(totalFree)+'.</div>';return}
+ items.sort((a,b)=>b.size-a.size);
+ let best=null,bestCount=Infinity,bestWaste=Infinity;
+ const used=Array(bins.length).fill(0),chosen=Array(items.length).fill(-1);
+ function search(pos,count){
+  if(count>bestCount)return;
+  if(pos===items.length){let waste=0;for(let j=0;j<bins.length;j++)if(used[j]>0)waste+=bins[j].free-used[j];if(count<bestCount||(count===bestCount&&waste<bestWaste)){bestCount=count;bestWaste=waste;best=chosen.slice()}return}
+  const item=items[pos],seen=new Set();
+  for(let j=0;j<bins.length;j++){const remain=bins[j].free-used[j];if(remain+1e-8<item.size||seen.has(remain.toFixed(6)))continue;seen.add(remain.toFixed(6));const fresh=used[j]===0;used[j]+=item.size;chosen[pos]=j;search(pos+1,count+(fresh?1:0));used[j]-=item.size}
+ }
+ search(0,0);
+ if(!best){out.innerHTML='<div class="notice">Could not find a complete allocation in the current accounts.</div>';return}
+ batchPlan=items.map((x,i)=>({size:x.raw,gb:x.size,account:bins[best[i]].account}));
+ const groups={};batchPlan.forEach(x=>(groups[x.account]??=[]).push(x));
+ let html='<div class="result"><b>Plan found · '+batchPlan.length+' files across '+Object.keys(groups).length+' accounts</b>';
+ Object.keys(groups).sort((a,b)=>Number(a)-Number(b)).forEach(a=>{const add=groups[a].reduce((s,x)=>s+x.gb,0);html+='<div class="account"><div class="accounthead"><b>Account '+esc(a)+'</b><span>'+fmt(t[a]+add)+' / 20 GB</span></div><div class="muted">Add '+fmt(add)+' · '+fmt(20-t[a]-add)+' free afterwards</div><ul>'+groups[a].map(x=>'<li>'+esc(x.size)+'</li>').join('')+'</ul></div>'});
+ out.innerHTML=html+'</div><p class="muted">The plan minimises the number of accounts used, then prefers tighter fits. Existing files are not moved.</p>';
+ document.getElementById('applyBatchBtn').disabled=false;
+}
+document.getElementById('planBatchBtn').onclick=planBatch;
+document.getElementById('applyBatchBtn').onclick=()=>{
+ if(!batchPlan.length)return;const drafts=[];
+ for(let i=0;i<batchPlan.length;i++){const title=prompt('File '+(i+1)+' of '+batchPlan.length+' — title for '+batchPlan[i].size+' in account '+batchPlan[i].account);if(title===null)return;const date=prompt('Date for '+title+' (leave blank if unknown)','');if(date===null)return;drafts.push({account:batchPlan[i].account,date,title,size:batchPlan[i].size})}
+ files.push(...drafts);save();document.getElementById('batchSizes').value='';document.getElementById('batchResult').innerHTML='<div class="result">Added '+drafts.length+' files to your records.</div>';batchPlan=[];document.getElementById('applyBatchBtn').disabled=true;
+};
+
 render();
 </script>
 </body></html>
