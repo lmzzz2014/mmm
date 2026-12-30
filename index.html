@@ -100,7 +100,7 @@ function convertRecords(){
  const lines=document.getElementById('convertInput').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),out=document.getElementById('convertMsg');
  convertedRecords=[];
  for(const line of lines){
-  const m=line.match(/^\(?([^\s)]+)\)?\s+\(?([\d.]+(?:\s*(?:GB|MB))?(?:\s*\+\s*[\d.]+\s*(?:GB|MB)?)*)\)?\s*(.+)$/i);
+  const m=line.match(/^[\(（]?([^\s)）]+)[\)）]?\s+[\(（]?([\d.]+(?:\s*(?:GB|MB))?(?:\s*\+\s*[\d.]+\s*(?:GB|MB)?)*)[\)）]?\s*(.+)$/i);
   if(!m){convertedRecords=[];out.textContent='Could not parse: '+line;return}
   const parts=m[3].split(/\s+-\s+/);
   if(parts.length<5){convertedRecords=[];out.textContent='Missing recording details: '+line;return}
