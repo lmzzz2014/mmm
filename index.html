@@ -55,27 +55,37 @@ function planBatch(){
  const items=lines.map(raw=>({raw,size:sizeGB(raw)}));
  if(items.some(x=>!Number.isFinite(x.size)||x.size<=0)){out.innerHTML='<div class="notice">Please check the file sizes. Each line must contain a valid size greater than zero.</div>';return}
  if(items.some(x=>x.size>20)){out.innerHTML='<div class="notice">At least one file is larger than 20 GB and cannot fit in a standard account.</div>';return}
- const t=totals(),bins=accounts.filter(a=>a!=='k').map(a=>({account:a,free:20-(t[a]||0)})).filter(b=>b.free>0).sort((a,b)=>b.free-a.free);
+ const t=totals(),bins=accounts.filter(a=>a!=='k').map(a=>({account:a,free:20-(t[a]||0),hasFiles:(t[a]||0)>0})).filter(b=>b.free>0).sort((a,b)=>Number(b.hasFiles)-Number(a.hasFiles)||b.free-a.free);
  const totalFree=bins.reduce((s,b)=>s+b.free,0),totalNeed=items.reduce((s,x)=>s+x.size,0);
  if(totalNeed>totalFree+1e-8){out.innerHTML='<div class="notice">Not enough free space across current accounts. Need '+fmt(totalNeed)+', available '+fmt(totalFree)+'.</div>';return}
  items.sort((a,b)=>b.size-a.size);
- let best=null,bestCount=Infinity,bestWaste=Infinity,nodes=0;
+ let best=null,bestExisting=-1,bestNew=Infinity,bestCount=Infinity,bestWaste=Infinity,nodes=0;
  const used=Array(bins.length).fill(0),chosen=Array(items.length).fill(-1);
- function search(pos,count){
-  if(++nodes>50000||count>bestCount)return;
-  if(pos===items.length){let waste=0;for(let j=0;j<bins.length;j++)if(used[j]>0)waste+=bins[j].free-used[j];if(count<bestCount||(count===bestCount&&waste<bestWaste)){bestCount=count;bestWaste=waste;best=chosen.slice()}return}
+ function search(pos,existingCount,newCount,totalCount){
+  if(++nodes>100000)return;
+  if(existingCount+(items.length-pos)<bestExisting)return;
+  if(pos===items.length){
+   let waste=0;for(let j=0;j<bins.length;j++)if(used[j]>0)waste+=bins[j].free-used[j];
+   if(existingCount>bestExisting||(existingCount===bestExisting&&(newCount<bestNew||(newCount===bestNew&&(totalCount<bestCount||(totalCount===bestCount&&waste<bestWaste)))))){
+    bestExisting=existingCount;bestNew=newCount;bestCount=totalCount;bestWaste=waste;best=chosen.slice()
+   }return
+  }
   const item=items[pos],candidates=[],seen=new Set();
-  for(let j=0;j<bins.length;j++){const remain=bins[j].free-used[j],key=remain.toFixed(6);if(remain+1e-8>=item.size&&!seen.has(key)){seen.add(key);candidates.push(j)}}
-  candidates.sort((a,b)=>(bins[a].free-used[a]-item.size)-(bins[b].free-used[b]-item.size));
-  for(const j of candidates){const fresh=used[j]===0;used[j]+=item.size;chosen[pos]=j;search(pos+1,count+(fresh?1:0));used[j]-=item.size;if(nodes>50000)break}
+  for(let j=0;j<bins.length;j++){const remain=bins[j].free-used[j],key=(bins[j].hasFiles?'old-':'new-')+remain.toFixed(6);if(remain+1e-8>=item.size&&!seen.has(key)){seen.add(key);candidates.push(j)}}
+  candidates.sort((a,b)=>Number(bins[b].hasFiles)-Number(bins[a].hasFiles)||(bins[a].free-used[a]-item.size)-(bins[b].free-used[b]-item.size));
+  for(const j of candidates){
+   const fresh=used[j]===0;used[j]+=item.size;chosen[pos]=j;
+   search(pos+1,existingCount+(bins[j].hasFiles?1:0),newCount+(fresh&&!bins[j].hasFiles?1:0),totalCount+(fresh?1:0));
+   used[j]-=item.size;if(nodes>100000)break
+  }
  }
- search(0,0);
+ search(0,0,0,0);
  if(!best){out.innerHTML='<div class="notice">Could not find a complete allocation in the current accounts.</div>';return}
  batchPlan=items.map((x,i)=>({size:x.raw,gb:x.size,account:bins[best[i]].account}));
  const groups={};batchPlan.forEach(x=>(groups[x.account]??=[]).push(x));
  let html='<div class="result"><b>Plan found · '+batchPlan.length+' files across '+Object.keys(groups).length+' accounts</b>';
  Object.keys(groups).sort((a,b)=>Number(a)-Number(b)).forEach(a=>{const add=groups[a].reduce((s,x)=>s+x.gb,0);html+='<div class="account"><div class="accounthead"><b>Account '+esc(a)+'</b><span>'+fmt((t[a]||0)+add)+' / 20 GB</span></div><div class="muted">Add '+fmt(add)+' · '+fmt(20-(t[a]||0)-add)+' free afterwards</div><ul>'+groups[a].map(x=>'<li>'+esc(x.size)+'</li>').join('')+'</ul></div>'});
- out.innerHTML=html+'</div><p class="muted">The plan minimises the number of accounts used, then prefers tighter fits. Existing files are not moved.</p>';
+ out.innerHTML=html+'</div><p class="muted">The plan first fills existing accounts where possible, then minimises the number of new accounts and prefers tighter fits. Existing files are not moved.</p>';
  document.getElementById('applyBatchBtn').disabled=false;
 }
 document.getElementById('planBatchBtn').onclick=planBatch;
